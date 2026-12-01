@@ -473,6 +473,8 @@ def run(args: argparse.Namespace) -> tuple[dict, Path]:
             camera,
             device=args.device,
             axis_up_camera=t_base_camera[:3, :3].T @ [0.0, 0.0, 1.0],
+            model_normals=grasp_model.normals_grasp,
+            voxel_size_m=0.004,
         )
         result["timing"]["registration_s"] = time.perf_counter() - stage
         result["registration_quality"] = quality

@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 from plug_vg.io import write_json
-from plug_vg.point_preprocessing import add_point_filter_arguments
 
 from infer_6d_single import (
     DEFAULT_CAMERA,
@@ -67,16 +66,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--mask-erosion-px", type=int, default=5)
     parser.add_argument("--min-visible-points", type=int, default=200)
     parser.add_argument("--voxel-size", type=float, default=0.004)
-    add_point_filter_arguments(parser)
-    parser.add_argument("--mad-z-threshold", type=float, default=3.5)
-    parser.add_argument("--icp-threshold", type=float, default=0.015)
-    parser.add_argument("--icp-iterations", type=int, default=100)
-    parser.add_argument("--registration-method", choices=("legacy", "symmetric"), default="symmetric")
-    parser.add_argument("--max-model-points", type=int, default=12000)
-    parser.add_argument("--max-scene-points", type=int, default=12000)
-    parser.add_argument("--min-registration-fitness", type=float, default=0.35)
-    parser.add_argument("--max-inlier-rmse", type=float, default=0.012)
-    parser.add_argument("--seed", type=int, default=7)
+
     parser.add_argument("--save-overlay", action="store_true")
     parser.add_argument("--save-ply", action="store_true")
     parser.add_argument("--save-review", action="store_true")

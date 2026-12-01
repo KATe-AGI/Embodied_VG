@@ -60,8 +60,6 @@ def main() -> None:
     parser.add_argument("--repeats", type=int, default=10)
     parser.add_argument("--warmup-frames", type=int, default=3)
     parser.add_argument("--seed", type=int, default=7)
-    parser.add_argument("--registration-method", choices=("symmetric", "legacy"), default="symmetric")
-    single.add_point_filter_arguments(parser)
     parser.add_argument("--voxel-size", type=float, default=0.004)
     parser.add_argument("--save-ply", action="store_true", help="Export full cleaned and registration clouds for each frame.")
     parser.add_argument("--save-review", action="store_true", help="Export interactive registration review and comparison PLY.")
@@ -96,14 +94,8 @@ def main() -> None:
         "--camera-config", str(dataset / first["camera_config"]),
         "--model-config", str(dataset / "model/plugCAD.yaml"),
         "--output-dir", str(output / "warmup"), "--camera-only",
-        "--device", args.device, "--registration-method", args.registration_method,
-        "--seed", str(args.seed),
-        "--point-filter", args.point_filter,
-        "--sor-neighbors", str(args.sor_neighbors),
-        "--sor-std-ratio", str(args.sor_std_ratio),
+        "--device", args.device,
         "--voxel-size", str(args.voxel_size),
-        "--bilateral-neighbors", str(args.bilateral_neighbors),
-        "--bilateral-sharpness-angle", str(args.bilateral_sharpness_angle),
     ])
 
     defaults.save_ply = args.save_ply
@@ -115,7 +107,6 @@ def main() -> None:
         values.d2rgb = dataset / row["depth"]
         values.camera_config = dataset / row["camera_config"]
         values.output_dir = destination
-        values.seed = seed
         return values
 
     start = synchronized_timer()
@@ -140,7 +131,7 @@ def main() -> None:
         "sample_count": len(manifest), "repeat_count": args.repeats,
         "seeds": [args.seed + index for index in range(args.repeats)],
         "warmup_frames": args.warmup_frames,
-        "registration_method": args.registration_method,
+        "registration_method": "coarse_profile_robust_p2pl_icp_rgbd_verify",
         "inference_defaults": {key: str(value) if isinstance(value, Path) else value for key, value in vars(defaults).items()},
         "segmentation_weights_sha256": sha256(defaults.seg_weights),
         "cad_points_sha256": sha256(grasp_model.pointcloud_path),
@@ -173,8 +164,6 @@ def main() -> None:
     except (OSError, subprocess.CalledProcessError):
         metadata["nvidia_smi"] = None
     metadata["packages"]["open3d"] = importlib.metadata.version("open3d")
-    if args.point_filter == "bilateral":
-        metadata["packages"]["CGAL"] = importlib.metadata.version("CGAL")
     write_json(output / "run_metadata.json", metadata)
 
     for index in range(args.warmup_frames):
