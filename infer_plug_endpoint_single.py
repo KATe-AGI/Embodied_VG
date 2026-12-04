@@ -314,7 +314,7 @@ def run(args: argparse.Namespace) -> tuple[dict, Path]:
         result["quality"]["semantic_endpoint_verified"] = False
     except ValueError as exc:
         result["reason"] = str(exc)
-        result["status"] = "invalid" if location is not None else "failed"
+        result["status"] = "failed"
     overlay = draw_endpoint_overlay(image, instance, location, fit, result)
     if not cv2.imwrite(result["artifacts"]["rgb_overlay"], overlay):
         raise OSError("Could not save endpoint RGB overlay")

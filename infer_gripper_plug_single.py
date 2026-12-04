@@ -184,13 +184,14 @@ def predict_frame(
 
     detection = choose_detection(result)
     if detection is None:
-        status = "no_detection"
+        grasp_state = "no_detection"
         message = "未检测到夹爪"
     else:
-        status = detection["class_name"]
-        message = CLASS_MESSAGES.get(status, f"检测到未知类别: {status}")
+        grasp_state = detection["class_name"]
+        message = CLASS_MESSAGES.get(grasp_state, f"检测到未知类别: {grasp_state}")
     return {
-        "status": status,
+        "status": "ok" if grasp_state == "stable_grasp" else "failed",
+        "grasp_state": grasp_state,
         "message": message,
         "detection": detection,
         "image_size": [int(image.shape[1]), int(image.shape[0])],
@@ -216,7 +217,7 @@ def infer(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, float]]:
 
 
 def print_result(result: dict[str, Any], timing: dict[str, float], output_dir: Path) -> None:
-    print(f"Status: {result['status']}")
+    print(f"Status: {result['status']} | Grasp state: {result['grasp_state']}")
     detection = result.get("detection")
     if detection is not None:
         print(f"Class: {detection['class_id']} ({detection['class_name']})")
@@ -237,12 +238,13 @@ def save_visualization(
     image_path: Path,
     detection: dict[str, Any] | None,
     message: str,
+    status: str,
     output_path: Path,
 ) -> None:
     image = cv2.imread(str(image_path))
     if image is None:
         raise ValueError(f"RGB image cannot be read for visualization: {image_path}")
-    image = draw_visualization(image, detection, message)
+    image = draw_visualization(image, detection, message, status)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(str(output_path), image):
         raise OSError(f"Failed to save visualization: {output_path}")
@@ -252,6 +254,7 @@ def draw_visualization(
     image: Any,
     detection: dict[str, Any] | None,
     message: str,
+    status: str,
 ) -> Any:
     """Return an annotated copy of one BGR frame."""
     annotated = image.copy()
@@ -271,7 +274,7 @@ def draw_visualization(
         )
     cv2.putText(
         annotated,
-        VISUAL_MESSAGES.get(message, message),
+        f"{status}: {VISUAL_MESSAGES.get(message, message)}",
         (20, 45),
         cv2.FONT_HERSHEY_SIMPLEX,
         1.2,
@@ -368,11 +371,11 @@ def process_video(
                     }
                 )
                 frames.append(frame_result)
-                class_counts[frame_result["status"]] += 1
+                class_counts[frame_result["grasp_state"]] += 1
                 processed_frames += 1
                 if writer is not None:
                     writer.write(
-                        draw_visualization(frame, frame_result["detection"], frame_result["message"])
+                        draw_visualization(frame, frame_result["detection"], frame_result["message"], frame_result["status"])
                     )
             elif writer is not None:
                 # Keep the output video at the original frame rate. Frames skipped
@@ -442,7 +445,7 @@ def print_live_update(frame_result: dict[str, Any], frame_index: int) -> None:
             f"Confidence: {detection['confidence']:.4f}"
         )
     print(
-        f"\rFrame: {frame_index} | Status: {frame_result['status']} | {class_text}",
+        f"\rFrame: {frame_index} | Status: {frame_result['status']} | {frame_result['grasp_state']} | {class_text}",
         end="",
         flush=True,
     )
@@ -537,12 +540,13 @@ def process_live_stream(
                     }
                 )
                 last_result = frame_result
-                class_counts[frame_result["status"]] += 1
+                class_counts[frame_result["grasp_state"]] += 1
                 processed_frames += 1
                 frame_to_show = draw_visualization(
                     frame,
                     frame_result["detection"],
                     frame_result["message"],
+                    frame_result["status"],
                 )
 
                 now = time.perf_counter()
@@ -684,7 +688,7 @@ def main() -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if args.camera is None and args.video is None and args.save_visualization:
         visualization_path = args.output_dir / f"{args.rgb.stem}_gripper_plug.jpg"
-        save_visualization(args.rgb, result.get("detection"), result["message"], visualization_path)
+        save_visualization(args.rgb, result.get("detection"), result["message"], result["status"], visualization_path)
         result["visualization"] = str(visualization_path)
     output_path.write_text(
         json.dumps({"result": result, "timing": timing}, ensure_ascii=False, indent=2) + "\n",

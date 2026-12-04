@@ -598,7 +598,8 @@ def run(
     }
     if reg_status != "ok" or t_camera_grasp is None or semantic_camera_points is None:
         result = {
-            "status": reg_status,
+            "status": "failed",
+            "registration_status": reg_status,
             "reason": registration_quality.get("reason", "registration_failed"),
             **common,
         }
