@@ -5,15 +5,10 @@ surface point, not an end-face center or the plug's axis center.
 """
 from __future__ import annotations
 
-from itertools import combinations
-
 import cv2
 import numpy as np
 
 from .visible_points import erode_mask
-
-
-DUPLICATE_MASK_IOU = 0.80
 
 
 def prepare_endpoint_image(image: np.ndarray) -> tuple[np.ndarray, tuple[int, int, int, int]]:
@@ -27,7 +22,12 @@ def prepare_endpoint_image(image: np.ndarray) -> tuple[np.ndarray, tuple[int, in
 
 
 def choose_end_instance(result: object) -> dict:
-    """Choose one endpoint after checking class agreement and pairwise mask overlap."""
+    """Keep the single highest-confidence plug_head or plug_tail mask.
+
+    A second class does not reject the frame. Empty masks, resolution
+    mismatches, and disconnected components are still rejected on the
+    chosen mask. ``max`` keeps the first box when confidences tie.
+    """
     if result.masks is None or result.boxes is None or not len(result.boxes):
         raise ValueError("No plug_head or plug_tail segmentation detected")
     matches = []
@@ -38,31 +38,17 @@ def choose_end_instance(result: object) -> dict:
             matches.append((i, class_id, name, float(box.conf.item())))
     if not matches:
         raise ValueError("No plug_head or plug_tail segmentation detected")
-    if len({item[1] for item in matches}) != 1:
-        raise ValueError(f"Expected one visible head/tail instance, detected {len(matches)} across classes")
 
     data = result.masks.data
     if len(data) != len(result.boxes):
         raise ValueError("Segmentation boxes and masks have different counts")
-    masks = data[[item[0] for item in matches]].detach().cpu().numpy() > 0.5
-    if masks.shape[1:] != tuple(result.orig_shape):
-        raise ValueError("Segmentation mask resolution mismatch; enable retina_masks")
-    areas = np.count_nonzero(masks, axis=(1, 2))
-    if np.any(areas == 0):
-        raise ValueError("Empty segmentation mask")
-    for (first, first_area), (second, second_area) in combinations(zip(masks, areas), 2):
-        intersection = np.count_nonzero(first & second)
-        iou = intersection / (first_area + second_area - intersection)
-        if iou < DUPLICATE_MASK_IOU:
-            raise ValueError(
-                f"Expected one visible head/tail instance, detected {len(matches)} "
-                f"with mask IoU {iou:.3f} below {DUPLICATE_MASK_IOU:.2f}"
-            )
-
-    # max returns the first candidate at the highest confidence.
     chosen = max(range(len(matches)), key=lambda index: matches[index][3])
-    _, class_id, name, confidence = matches[chosen]
-    mask = masks[chosen]
+    index, class_id, name, confidence = matches[chosen]
+    mask = data[index].detach().cpu().numpy() > 0.5
+    if mask.shape != tuple(result.orig_shape):
+        raise ValueError("Segmentation mask resolution mismatch; enable retina_masks")
+    if np.count_nonzero(mask) == 0:
+        raise ValueError("Empty segmentation mask")
     # Tiny disconnected mask islands must not move the endpoint.
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), 8)
     if count < 2:

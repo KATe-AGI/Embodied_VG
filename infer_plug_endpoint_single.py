@@ -48,7 +48,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hand-eye-config", type=Path, default=DEFAULT_HAND_EYE)
     parser.add_argument("--placement-config", type=Path, default=DEFAULT_PLACEMENT)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "output/plug_endpoint")
-    parser.add_argument("--conf", type=float, default=0.5)
+    parser.add_argument(
+        "--conf",
+        type=float,
+        default=0,
+        help="YOLO score floor. 0 keeps every positive box; selection uses the highest score.",
+    )
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--device", default=None, help="Ultralytics device, e.g. cpu or 0.")
     parser.add_argument("--show", action="store_true", help="Open the combined RGB/3D HTML when a desktop is available.")
@@ -245,7 +250,7 @@ def save_review(result: dict, fit: dict | None, t_base_camera: np.ndarray) -> No
 
 
 def run(args: argparse.Namespace) -> tuple[dict, Path]:
-    if not np.isfinite(args.robot_pose).all() or not 0 < args.conf <= 1 or args.imgsz <= 0:
+    if not np.isfinite(args.robot_pose).all() or not 0 <= args.conf <= 1 or args.imgsz <= 0:
         raise ValueError("Invalid robot pose or inference settings")
     camera = load_camera(args.camera_config)
     cfg = load_placement(args.placement_config)["endpoint"]

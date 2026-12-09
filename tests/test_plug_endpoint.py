@@ -181,7 +181,7 @@ class EndpointTests(unittest.TestCase):
             self.assertEqual(selected["segmentation_candidate_count"], 2)
             np.testing.assert_array_equal(selected["mask"], first)
 
-    def test_one_pair_below_iou_threshold_remains_ambiguous(self):
+    def test_low_overlap_keeps_highest_confidence_mask(self):
         import torch
 
         masks = (self.mask, np.roll(self.mask, -3, axis=1), np.roll(self.mask, 3, axis=1))
@@ -193,22 +193,30 @@ class EndpointTests(unittest.TestCase):
             orig_shape=self.mask.shape,
         )
 
-        with self.assertRaisesRegex(ValueError, "mask IoU 0.789 below 0.80"):
-            choose_end_instance(prediction)
+        selected = choose_end_instance(prediction)
 
-    def test_head_and_tail_candidates_remain_ambiguous(self):
+        self.assertEqual(selected["class_name"], "plug_head")
+        self.assertAlmostEqual(selected["confidence"], 0.99)
+        np.testing.assert_array_equal(selected["mask"], self.mask)
+
+    def test_head_and_tail_keep_highest_confidence(self):
         import torch
 
+        tail = np.roll(self.mask, 2, axis=0)
         prediction = SimpleNamespace(
             names={0: "plug_head", 1: "plug_tail"},
             boxes=[SimpleNamespace(cls=torch.tensor([cls_id]), conf=torch.tensor([confidence]))
                    for cls_id, confidence in ((0, 0.99), (1, 0.55))],
-            masks=SimpleNamespace(data=torch.tensor(np.stack((self.mask, self.mask)))),
+            masks=SimpleNamespace(data=torch.tensor(np.stack((self.mask, tail)))),
             orig_shape=self.mask.shape,
         )
 
-        with self.assertRaisesRegex(ValueError, "across classes"):
-            choose_end_instance(prediction)
+        selected = choose_end_instance(prediction)
+
+        self.assertEqual(selected["class_name"], "plug_head")
+        self.assertAlmostEqual(selected["confidence"], 0.99)
+        self.assertEqual(selected["segmentation_candidate_count"], 2)
+        np.testing.assert_array_equal(selected["mask"], self.mask)
 
     def test_single_frame_head_and_tail_outputs_use_capture_transform(self):
         import torch
